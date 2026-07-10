@@ -1,0 +1,43 @@
+plugins {
+    id 'java'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
+}
+
+group   = 'com.aldersonosint'
+version = '2.0.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Provided by Burp at runtime -- do NOT bundle
+    compileOnly 'net.portswigger.burp.extensions:montoya-api:2024.12'
+
+    // Bundled into the fat JAR
+    implementation 'com.google.code.gson:gson:2.10.1'
+}
+
+shadowJar {
+    archiveBaseName    = 'pricehawk'
+    archiveClassifier  = ''
+    archiveVersion     = project.version
+    mergeServiceFiles()
+}
+
+// Make 'gradle build' produce the fat JAR
+build.dependsOn shadowJar
+
+jar {
+    manifest {
+        attributes(
+            'Extension-Class': 'com.aldersonosint.pricehawk.PriceHawkExtension',
+            'Built-By'        : 'Alderson OSINT Group LLC'
+        )
+    }
+}
