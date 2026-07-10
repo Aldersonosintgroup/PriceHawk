@@ -12,6 +12,25 @@ It ships as a **Burp Suite extension** (active scanner + UI tab) and a **standal
 
 ---
 
+## Quickstart — 60 seconds to first result
+
+```bash
+git clone https://github.com/Aldersonosintgroup/PriceHawk
+cd PriceHawk
+pip install -r requirements.txt
+
+python price_hawk.py https://target.com/api/checkout \
+    --method POST \
+    --data '{"price":29.99,"quantity":1,"currency":"USD"}' \
+    --header "Authorization: Bearer <your_token>"
+```
+
+Results print to the terminal. Reports saved to `reports/`.
+
+> **Find the right request:** In Burp, look for `POST /api/checkout`, `/api/orders`, or `/cart/update` — the one with a price or amount field in the body. That's your target.
+
+---
+
 ## What It Tests
 
 | Category | Description |
