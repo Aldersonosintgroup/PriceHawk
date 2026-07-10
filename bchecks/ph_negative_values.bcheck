@@ -1,0 +1,50 @@
+metadata:
+  language: v2-beta
+  name: "PriceHawk: Negative Value Injection"
+  description: "Tests whether price or amount parameters accept negative values. A negative price accepted server-side can allow free or refunded purchases."
+  author: "Alderson OSINT Group LLC"
+  tags: "price-manipulation", "business-logic", "ecommerce", "pricehawk"
+
+given request then
+  if request.body matches "price" then
+    send request called neg_json_price:
+      replacing body: `{regex_replace(request.body, "\"price\":\\s*[0-9]+\\.?[0-9]*", "\"price\":-1")}`
+    if neg_json_price.response.status_code == 200 then
+      if neg_json_price.response.body matches "order_id|confirmation|success|booking|paid|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Negative price value (-1) was accepted. Server returned a success indicator after the price field was set to -1."
+          remediation: "Validate all monetary values server-side. Reject any price below zero with a 400 or 422 response."
+      end
+    end
+  end
+
+  if request.body matches "amount" then
+    send request called neg_json_amount:
+      replacing body: `{regex_replace(request.body, "\"amount\":\\s*[0-9]+\\.?[0-9]*", "\"amount\":-1")}`
+    if neg_json_amount.response.status_code == 200 then
+      if neg_json_amount.response.body matches "order_id|confirmation|success|transaction|paid|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Negative amount value (-1) was accepted. Server returned a success indicator after the amount field was set to -1."
+          remediation: "Validate all monetary values server-side. Reject negative amounts before processing payment."
+      end
+    end
+  end
+
+  if request.body matches "price=[0-9]" then
+    send request called neg_form_price:
+      replacing body: `{regex_replace(request.body, "price=[0-9]+\\.?[0-9]*", "price=-1")}`
+    if neg_form_price.response.status_code == 200 then
+      if neg_form_price.response.body matches "order|confirm|success|thank|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Negative price accepted in form-encoded body. price=-1 returned a success response."
+          remediation: "Reject negative monetary values with server-side validation before processing."
+      end
+    end
+  end
+end

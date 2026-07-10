@@ -1,0 +1,50 @@
+metadata:
+  language: v2-beta
+  name: "PriceHawk: Zero Price Bypass"
+  description: "Tests whether setting price or amount to zero allows free checkout. Critical business logic flaw exploited against airline and ticketing platforms."
+  author: "Alderson OSINT Group LLC"
+  tags: "price-manipulation", "zero-price", "business-logic", "ecommerce", "pricehawk"
+
+given request then
+  if request.body matches "price" then
+    send request called zero_json_price:
+      replacing body: `{regex_replace(request.body, "\"price\":\\s*[1-9][0-9]*\\.?[0-9]*", "\"price\":0")}`
+    if zero_json_price.response.status_code == 200 then
+      if zero_json_price.response.body matches "order_id|confirmation|success|booking|paid|receipt|free" then
+        report issue:
+          severity: critical
+          confidence: tentative
+          detail: "Zero price accepted. Setting price to 0 returned a success response. This may allow free checkout."
+          remediation: "Validate server-side that all prices exceed the minimum allowed amount. Never trust client-supplied price values."
+      end
+    end
+  end
+
+  if request.body matches "amount" then
+    send request called zero_json_amount:
+      replacing body: `{regex_replace(request.body, "\"amount\":\\s*[1-9][0-9]*\\.?[0-9]*", "\"amount\":0")}`
+    if zero_json_amount.response.status_code == 200 then
+      if zero_json_amount.response.body matches "order_id|confirmation|success|transaction|paid|free" then
+        report issue:
+          severity: critical
+          confidence: tentative
+          detail: "Zero amount accepted. Setting amount to 0 returned a success response. Zero-cost transaction may be possible."
+          remediation: "Reject amounts of zero before initiating any payment. Recalculate totals server-side from authoritative price data."
+      end
+    end
+  end
+
+  if request.body matches "price=[1-9]" then
+    send request called zero_form_price:
+      replacing body: `{regex_replace(request.body, "price=[0-9]+\\.?[0-9]*", "price=0")}`
+    if zero_form_price.response.status_code == 200 then
+      if zero_form_price.response.body matches "order|confirm|success|thank|receipt|free" then
+        report issue:
+          severity: critical
+          confidence: tentative
+          detail: "Zero price accepted in form body. price=0 returned a success response."
+          remediation: "Validate price server-side before processing. Reject zero and negative values."
+      end
+    end
+  end
+end

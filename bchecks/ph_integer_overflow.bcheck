@@ -1,0 +1,56 @@
+metadata:
+  language: v2-beta
+  name: "PriceHawk: Integer Overflow"
+  description: "Tests whether extremely large quantity values cause 32-bit integer overflow, wrapping a large total to negative or near-zero."
+  author: "Alderson OSINT Group LLC"
+  tags: "price-manipulation", "integer-overflow", "business-logic", "pricehawk"
+
+given request then
+  if request.body matches "quantity" then
+    send request called qty_overflow:
+      replacing body: `{regex_replace(request.body, "\"quantity\":\\s*[0-9]+", "\"quantity\":2147483648")}`
+    if qty_overflow.response.status_code != 400 then
+      if qty_overflow.response.status_code != 422 then
+        if qty_overflow.response.body matches "order|confirm|success|total|receipt" then
+          report issue:
+            severity: high
+            confidence: tentative
+            detail: "Large quantity value (2147483648 = 2^31) was not rejected. On 32-bit integer backends this wraps to -2147483648, producing a negative line total."
+            remediation: "Use 64-bit integers or decimal types for quantity fields. Enforce maximum quantity limits server-side."
+        end
+      end
+    end
+  end
+
+  if request.body matches "qty" then
+    send request called qty_short_overflow:
+      replacing body: `{regex_replace(request.body, "\"qty\":\\s*[0-9]+", "\"qty\":2147483648")}`
+    if qty_short_overflow.response.status_code != 400 then
+      if qty_short_overflow.response.status_code != 422 then
+        if qty_short_overflow.response.body matches "order|confirm|success|total|cart" then
+          report issue:
+            severity: high
+            confidence: tentative
+            detail: "Large qty value (2147483648) not rejected. Potential 32-bit integer overflow on backend."
+            remediation: "Enforce maximum quantity limits and use 64-bit types for all numeric order fields."
+        end
+      end
+    end
+  end
+
+  if request.body matches "quantity=[0-9]" then
+    send request called qty_form_overflow:
+      replacing body: `{regex_replace(request.body, "quantity=[0-9]+", "quantity=2147483648")}`
+    if qty_form_overflow.response.status_code != 400 then
+      if qty_form_overflow.response.status_code != 422 then
+        if qty_form_overflow.response.body matches "order|confirm|success|total|cart" then
+          report issue:
+            severity: high
+            confidence: tentative
+            detail: "Large quantity value in form body not rejected. Potential integer overflow."
+            remediation: "Validate and cap all quantity values server-side. Reject values exceeding reasonable maximums."
+        end
+      end
+    end
+  end
+end

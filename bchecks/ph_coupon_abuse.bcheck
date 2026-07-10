@@ -1,0 +1,64 @@
+metadata:
+  language: v2-beta
+  name: "PriceHawk: Coupon and Discount Abuse"
+  description: "Tests for negative discount values and overflow discounts. A negative discount reverses the sign and can produce a negative charge or store credit."
+  author: "Alderson OSINT Group LLC"
+  tags: "price-manipulation", "coupon-abuse", "discount", "business-logic", "pricehawk"
+
+given request then
+  if request.body matches "discount" then
+    send request called neg_discount:
+      replacing body: `{regex_replace(request.body, "\"discount\":\\s*[0-9]+\\.?[0-9]*", "\"discount\":-100")}`
+    if neg_discount.response.status_code == 200 then
+      if neg_discount.response.body matches "order|confirm|success|total|refund|credit|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Negative discount value (-100) accepted. If applied as total minus discount, a negative discount increases the total. If applied incorrectly it may reduce charge to zero or generate credit."
+          remediation: "Validate that discount amounts are non-negative. Clamp discount to a maximum of the order total."
+      end
+    end
+  end
+
+  if request.body matches "discount" then
+    send request called overflow_discount:
+      replacing body: `{regex_replace(request.body, "\"discount\":\\s*[0-9]+\\.?[0-9]*", "\"discount\":9999999")}`
+    if overflow_discount.response.status_code == 200 then
+      if overflow_discount.response.body matches "order|confirm|success|free|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Extremely large discount (9999999) accepted without rejection. If discount exceeds order total the transaction may process as free."
+          remediation: "Cap discount values at the order total. Never allow discount to produce a negative or zero charge."
+      end
+    end
+  end
+
+  if request.body matches "discount_percent" then
+    send request called full_discount:
+      replacing body: `{regex_replace(request.body, "\"discount_percent\":\\s*[0-9]+\\.?[0-9]*", "\"discount_percent\":100")}`
+    if full_discount.response.status_code == 200 then
+      if full_discount.response.body matches "order|confirm|success|free|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "100% discount_percent accepted. Order may have processed as free."
+          remediation: "Cap percentage discounts at the maximum allowed value. Validate server-side."
+      end
+    end
+  end
+
+  if request.body matches "discount=[0-9]" then
+    send request called neg_discount_form:
+      replacing body: `{regex_replace(request.body, "discount=[0-9]+\\.?[0-9]*", "discount=-100")}`
+    if neg_discount_form.response.status_code == 200 then
+      if neg_discount_form.response.body matches "order|confirm|success|total|credit" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Negative discount in form body (discount=-100) accepted without rejection."
+          remediation: "Server-side validation must reject negative discount values in all input formats."
+      end
+    end
+  end
+end

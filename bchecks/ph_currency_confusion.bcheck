@@ -1,0 +1,50 @@
+metadata:
+  language: v2-beta
+  name: "PriceHawk: Currency Confusion"
+  description: "Tests whether swapping currency codes causes the server to process the same numeric amount in a lower-value currency. The class of vulnerability exploited in airline and ticketing bug bounties."
+  author: "Alderson OSINT Group LLC"
+  tags: "price-manipulation", "currency-confusion", "business-logic", "pricehawk"
+
+given request then
+  if request.body matches "\"currency\":\\s*\"USD\"" then
+    send request called curr_jpy:
+      replacing body: `{regex_replace(request.body, "\"currency\":\\s*\"USD\"", "\"currency\":\"JPY\"")}`
+    if curr_jpy.response.status_code == 200 then
+      if curr_jpy.response.body matches "order_id|confirmation|success|booking|paid|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Currency swapped USD to JPY and server returned success. $100 USD processed as 100 JPY (~$0.67) represents a ~99% discount. Verify actual charge amount changed."
+          remediation: "Lock currency to the product listed currency server-side. Do not allow clients to specify arbitrary currency codes."
+      end
+    end
+  end
+
+  if request.body matches "\"currency\":\\s*\"USD\"" then
+    send request called curr_vnd:
+      replacing body: `{regex_replace(request.body, "\"currency\":\\s*\"USD\"", "\"currency\":\"VND\"")}`
+    if curr_vnd.response.status_code == 200 then
+      if curr_vnd.response.body matches "order_id|confirmation|success|booking|paid" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Currency swapped USD to VND. 100 USD as 100 VND = ~$0.004. Potential 99.99% price reduction."
+          remediation: "Server must reject mismatched currency codes and recalculate using authoritative rates."
+      end
+    end
+  end
+
+  if request.body matches "currency=USD" then
+    send request called curr_form_jpy:
+      replacing body: `{regex_replace(request.body, "currency=USD", "currency=JPY")}`
+    if curr_form_jpy.response.status_code == 200 then
+      if curr_form_jpy.response.body matches "order|confirm|success|thank|receipt" then
+        report issue:
+          severity: high
+          confidence: tentative
+          detail: "Form currency parameter changed from USD to JPY. Server returned success — potential currency confusion vulnerability."
+          remediation: "Determine currency server-side from product or account settings. Do not accept currency as a client parameter."
+      end
+    end
+  end
+end
