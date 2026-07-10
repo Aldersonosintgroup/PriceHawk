@@ -2,7 +2,7 @@
 
 **Universal Price Manipulation Vulnerability Scanner**
 
-Created by Sebastian Alderson and Evelyn — Alderson OSINT Group LLC | CAGE 14AE3
+Created by Sebastian and Evelyn — Alderson OSINT Group LLC | CAGE 14AE3
 
 ---
 
@@ -258,6 +258,6 @@ Only test applications you are **authorized to test**. Check for a bug bounty pr
 
 ## License
 
-MIT License — Copyright (c) 2026 Sebastian Alderson and Evelyn, Alderson OSINT Group LLC
+MIT License — Copyright (c) 2026 Sebastian and Evelyn, Alderson OSINT Group LLC
 
 See [LICENSE](LICENSE) for full text.

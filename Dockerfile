@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-LABEL maintainer="Sebastian Alderson and Evelyn <aldersonosintgrp@proton.me>"
+LABEL maintainer="Sebastian and Evelyn <aldersonosintgrp@proton.me>"
 LABEL org.opencontainers.image.title="PriceHawk"
 LABEL org.opencontainers.image.description="Universal price manipulation vulnerability scanner"
 LABEL org.opencontainers.image.source="https://github.com/Aldersonosintgroup/PriceHawk"
