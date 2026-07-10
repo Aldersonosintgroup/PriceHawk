@@ -1,0 +1,156 @@
+name: PriceHawk Price Manipulation Scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Checkout endpoint URL to scan"
+        required: true
+        type: string
+      method:
+        description: "HTTP method"
+        required: false
+        default: "POST"
+        type: choice
+        options: [POST, GET, PUT, PATCH]
+      request_body:
+        description: "Request body (JSON or form-encoded)"
+        required: false
+        default: '{"price": 29.99, "quantity": 1, "currency": "USD"}'
+        type: string
+      auth_header:
+        description: "Authorization header value (e.g. Bearer <token>)"
+        required: false
+        type: string
+      race_threads:
+        description: "Race condition threads (0 = skip)"
+        required: false
+        default: "0"
+        type: string
+      fail_on_critical:
+        description: "Fail the workflow if Critical findings are found"
+        required: false
+        default: true
+        type: boolean
+
+  schedule:
+    # Run every day at 06:00 UTC -- continuous regression monitoring
+    - cron: "0 6 * * *"
+
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pricehawk.yml"
+
+jobs:
+  scan:
+    name: Price Manipulation Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout PriceHawk
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run PriceHawk scan
+        id: scan
+        env:
+          TARGET_URL: ${{ github.event.inputs.target_url || vars.PRICEHAWK_TARGET_URL }}
+          REQUEST_BODY: ${{ github.event.inputs.request_body || vars.PRICEHAWK_REQUEST_BODY }}
+          METHOD: ${{ github.event.inputs.method || 'POST' }}
+          AUTH_HEADER: ${{ github.event.inputs.auth_header || secrets.PRICEHAWK_AUTH_HEADER }}
+          RACE_THREADS: ${{ github.event.inputs.race_threads || '0' }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+        run: |
+          ARGS="$TARGET_URL --method $METHOD --format all --output reports/report.html"
+
+          if [ -n "$REQUEST_BODY" ]; then
+            ARGS="$ARGS --data '$REQUEST_BODY'"
+          fi
+
+          if [ -n "$AUTH_HEADER" ]; then
+            ARGS="$ARGS --header 'Authorization: $AUTH_HEADER'"
+          fi
+
+          if [ "$RACE_THREADS" != "0" ] && [ -n "$RACE_THREADS" ]; then
+            ARGS="$ARGS --race $RACE_THREADS"
+          fi
+
+          if [ -n "$AI_API_KEY" ]; then
+            ARGS="$ARGS --ai-key $AI_API_KEY"
+          fi
+
+          echo "Running: python price_hawk.py $ARGS"
+          eval python price_hawk.py $ARGS
+          echo "exit_code=$?" >> $GITHUB_OUTPUT
+
+      - name: Check for critical findings
+        if: ${{ github.event.inputs.fail_on_critical == 'true' || github.event.inputs.fail_on_critical == '' }}
+        run: |
+          if [ -f reports/report.json ]; then
+            CRITICAL=$(python -c "
+          import json, sys
+          try:
+              data = json.load(open('reports/report.json'))
+              findings = data.get('findings', [])
+              critical = [f for f in findings if f.get('severity','').lower() == 'critical']
+              print(len(critical))
+          except:
+              print(0)
+          ")
+            echo "Critical findings: $CRITICAL"
+            if [ "$CRITICAL" -gt "0" ]; then
+              echo "::error::PriceHawk found $CRITICAL critical price manipulation finding(s). Review the report artifact."
+              exit 1
+            fi
+          fi
+
+      - name: Upload scan reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pricehawk-report-${{ github.run_number }}
+          path: reports/
+          retention-days: 30
+
+      - name: Post summary
+        if: always()
+        run: |
+          echo "## PriceHawk Scan Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Target:** \`${{ github.event.inputs.target_url || vars.PRICEHAWK_TARGET_URL }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Run:** #${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -f reports/report.json ]; then
+            python -c "
+          import json
+          try:
+              data = json.load(open('reports/report.json'))
+              findings = data.get('findings', [])
+              if findings:
+                  print('| Severity | Test ID | Parameter | Detail |')
+                  print('|---|---|---|---|')
+                  for f in findings:
+                      print('| %s | %s | %s | %s |' % (
+                          f.get('severity','?'),
+                          f.get('test_id','?'),
+                          f.get('param','?'),
+                          f.get('title','?')[:80]
+                      ))
+              else:
+                  print('No findings detected.')
+          except Exception as e:
+              print('Could not parse report:', e)
+          " >> $GITHUB_STEP_SUMMARY
+          else
+            echo "No report generated." >> $GITHUB_STEP_SUMMARY
+          fi

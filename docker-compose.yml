@@ -1,0 +1,14 @@
+services:
+  pricehawk:
+    build: .
+    image: pricehawk:latest
+    volumes:
+      # Reports written here show up in ./reports/ on your host
+      - ./reports:/reports
+    environment:
+      # Optional: set your AI API key here or pass via --ai-key flag
+      - AI_API_KEY=${AI_API_KEY:-}
+    # Override with your target at runtime:
+    #   docker compose run pricehawk https://target.com/api/checkout \
+    #     --method POST --data '{"price":29.99}' --format all
+    command: ["--help"]

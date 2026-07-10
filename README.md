@@ -187,6 +187,50 @@ Stripe · Shopify · WooCommerce · Braintree · PayPal · Square · Ticketbud �
 
 ---
 
+## Docker
+
+```bash
+# Build
+docker build -t pricehawk .
+
+# Run a scan
+docker run --rm -v $(pwd)/reports:/reports pricehawk \
+  https://target.com/api/checkout \
+  --method POST \
+  --data '{"price":29.99,"quantity":1,"currency":"USD"}' \
+  --format all
+
+# Race condition test
+docker run --rm -v $(pwd)/reports:/reports pricehawk \
+  https://target.com/api/checkout \
+  --method POST \
+  --data '{"coupon":"SAVE50"}' \
+  --race 20
+
+# With docker compose
+docker compose run pricehawk https://target.com/api/checkout \
+  --method POST --data '{"price":29.99}' --format all
+```
+
+---
+
+## GitHub Actions (CI/CD Integration)
+
+Add PriceHawk to your pipeline to catch price manipulation regressions before they ship.
+
+**Manual trigger:** Go to Actions → PriceHawk Price Manipulation Scan → Run workflow → enter target URL and request body.
+
+**Scheduled:** Runs daily at 06:00 UTC automatically.
+
+**Setup:**
+1. Add `PRICEHAWK_TARGET_URL` and `PRICEHAWK_REQUEST_BODY` to your repo's **Variables** (Settings → Secrets and variables → Variables)
+2. Add `PRICEHAWK_AUTH_HEADER` to **Secrets** if your endpoint needs auth
+3. Set `fail_on_critical: true` to block deploys when Critical findings are detected
+
+Reports are saved as workflow artifacts for 30 days. A summary table appears directly in the Actions run view.
+
+---
+
 ## Legal
 
 Only test applications you are **authorized to test**. Check for a bug bounty program (HackerOne, Bugcrowd, Intigriti) or obtain written permission before scanning. PriceHawk is a detection and proof-of-concept tool — it does not complete purchases or submit payment data.
