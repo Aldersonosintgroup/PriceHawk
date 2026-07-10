@@ -71,6 +71,14 @@ jobs:
           RACE_THREADS: ${{ github.event.inputs.race_threads || '0' }}
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
         run: |
+          mkdir -p reports
+
+          if [ -z "$TARGET_URL" ]; then
+            echo "No TARGET_URL set. Configure the PRICEHAWK_TARGET_URL repository variable to enable scheduled scanning."
+            echo "Skipping scan."
+            exit 0
+          fi
+
           ARGS="$TARGET_URL --method $METHOD --format all --output reports/report.html"
 
           if [ -n "$REQUEST_BODY" ]; then
